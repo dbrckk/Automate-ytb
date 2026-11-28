@@ -1,0 +1,73 @@
+name: How High Is Space — original scale journey
+on:
+  push:
+    branches: [main]
+    paths:
+      - production/edge-space/**
+      - .github/workflows/edge-space-release.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: edge-space-20261128
+  cancel-in-progress: false
+jobs:
+  render:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SPACE_OUTPUT: build/edge-space
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install animation and audio tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+          python -m pip install 'numpy>=2,<3' 'Pillow>=10,<14' 'opencv-python-headless>=4.10,<5'
+      - name: Render original short and cue report
+        run: python production/edge-space/render.py
+      - name: Verify decoded video and audio loudness
+        run: |
+          set -euo pipefail
+          file=build/edge-space/how-high-is-space.mp4
+          ffmpeg -v error -xerror -i "$file" -f null -
+          ffmpeg -hide_banner -i "$file" -vn -af loudnorm=I=-14:TP=-2:LRA=7:print_format=json -f null - 2>build/edge-space/loudness.log
+          python - <<'PY'
+          import json, re
+          from pathlib import Path
+          root=Path('build/edge-space')
+          qa=json.loads((root/'qa.json').read_text())
+          assert qa['width']==1080 and qa['height']==1920 and qa['fps']==30
+          assert abs(qa['duration']-32)<0.1
+          assert len(qa['events'])==7 and all(x['sample']==x['frame']*1600 for x in qa['events'])
+          metrics=json.loads(re.findall(r'\{[^{}]*\}',(root/'loudness.log').read_text())[-1])
+          assert -16.5 <= float(metrics['input_i']) <= -12.0, metrics
+          assert float(metrics['input_tp']) <= -0.8, metrics
+          print(metrics)
+          PY
+      - name: Publish and verify anonymous direct MP4
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=how-high-is-space-20261128
+          asset=build/edge-space/how-high-is-space.mp4
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/how-high-is-space.mp4"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" "$asset" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'How High Is Space?' --notes 'Original 32-second scale journey, continuous camera from sea level to 400 km, 7 frame-locked sound cues, original music. Scientific altitude examples, illustrations enlarged for clarity. H264/AAC vertical 1080x1920 30 fps.' --prerelease --latest=false
+          fi
+          curl -fsSL --retry 4 --retry-all-errors --max-time 180 "$url" -o "$RUNNER_TEMP/space-public.mp4"
+          cmp "$asset" "$RUNNER_TEMP/space-public.mp4"
+          sha256sum "$asset"
+          echo "Verified $url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Refresh repository video history
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/update_video_history.py
