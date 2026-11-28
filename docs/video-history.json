@@ -2,8 +2,20 @@
   "schemaVersion": 1,
   "source": "GitHub Releases, not temporary GitHub Actions artifacts",
   "publicationApproved": false,
-  "count": 202,
+  "count": 203,
   "videos": [
+    {
+      "id": "how-high-is-space-20261128/how-high-is-space.mp4",
+      "topic": "how-high-is-space",
+      "category": "other",
+      "releaseTag": "how-high-is-space-20261128",
+      "publishedAt": "2026-11-28T16:52:41Z",
+      "status": "technical-preview-unreviewed",
+      "mp4": "https://github.com/dbrckk/Automate-ytb/releases/download/how-high-is-space-20261128/how-high-is-space.mp4",
+      "release": "https://github.com/dbrckk/Automate-ytb/releases/tag/how-high-is-space-20261128",
+      "bytes": 6833203,
+      "sha256": "sha256:65f0faa09e1a4ceac2aba955d7406109d9a373714e49b798198a7dfd2a72b24b"
+    },
     {
       "id": "lightning-made-glass-final-20261125/lightning-made-glass.mp4",
       "topic": "lightning-made-glass",
