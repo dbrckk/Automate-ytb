@@ -2,8 +2,20 @@
   "schemaVersion": 1,
   "source": "GitHub Releases, not temporary GitHub Actions artifacts",
   "publicationApproved": false,
-  "count": 203,
+  "count": 204,
   "videos": [
+    {
+      "id": "biceps-curl-biomechanics-20261130/the-biceps-curl.mp4",
+      "topic": "the-biceps-curl",
+      "category": "other",
+      "releaseTag": "biceps-curl-biomechanics-20261130",
+      "publishedAt": "2026-11-30T12:34:20Z",
+      "status": "technical-preview-unreviewed",
+      "mp4": "https://github.com/dbrckk/Automate-ytb/releases/download/biceps-curl-biomechanics-20261130/the-biceps-curl.mp4",
+      "release": "https://github.com/dbrckk/Automate-ytb/releases/tag/biceps-curl-biomechanics-20261130",
+      "bytes": 3376240,
+      "sha256": "sha256:f811760737780c25f40318edfdd909d28322200ed9c49598af786149375f0fc6"
+    },
     {
       "id": "how-high-is-space-20261128/how-high-is-space.mp4",
       "topic": "how-high-is-space",
