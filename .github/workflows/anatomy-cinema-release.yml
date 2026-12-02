@@ -10,7 +10,7 @@ permissions:
   contents: write
 concurrency:
   group: anatomy-cinema
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   render:
     if: github.ref == 'refs/heads/main'
@@ -37,11 +37,14 @@ jobs:
           curl -fL --retry 4 "$base/ATTRIBUTION.md" -o "$ANATOMY_OUT/ATTRIBUTION.md"
           curl -fL --retry 4 "$base/LICENSES/CC-BY-SA-4.0.txt" -o "$ANATOMY_OUT/CC-BY-SA-4.0.txt"
           test "$(wc -c < "$ANATOMY_MODEL")" -eq 14314536
+          echo "9744d3dffced835961104447d23a781ad469588289ce322d84d000e0d498326c  $ANATOMY_MODEL" | sha256sum -c -
       - name: Install software-rendering and mastering dependencies
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-lato libegl1 libgl1 libglx-mesa0 libegl-mesa0 libgl1-mesa-dri
-          python -m pip install 'numpy>=1.26,<2.3' 'vtk==9.4.2' 'Pillow>=10,<13' 'opencv-python-headless>=4.10,<5'
+          if ! command -v ffmpeg >/dev/null || ! ldconfig -p | grep -q 'libEGL.so.1'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg libegl1 libgl1 libegl-mesa0 libgl1-mesa-dri
+          fi
+          python -m pip install 'numpy==2.3.5' 'vtk==9.6.2' 'Pillow==12.3.0' 'opencv-python-headless==4.13.0.92'
       - name: Render actual anatomical mesh animation
         run: python production/biomechanics/anatomy-cinema/render.py
       - name: Validate streams, decoded pixels and mastered audio
@@ -80,7 +83,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=lateral-raises-anatomy-20261202
+          tag=lateral-raises-anatomy-final-20261202
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" "$ANATOMY_OUT/lateral-raises-anatomy.mp4" "$ANATOMY_OUT/review.jpg" "$ANATOMY_OUT/atlas-qa.json" "$ANATOMY_OUT/ATTRIBUTION.md" "$ANATOMY_OUT/CC-BY-SA-4.0.txt" --target "$GITHUB_SHA" --title 'Why Lateral Raises Get Harder — Anatomical Cinema' --notes-file production/biomechanics/anatomy-cinema/README.md --prerelease --latest=false
           fi
