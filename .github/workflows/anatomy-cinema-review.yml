@@ -1,0 +1,40 @@
+name: Archive anatomy cinema visual evidence
+on:
+  workflow_run:
+    workflows: ['Anatomical cinema — real atlas lateral raises']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  archive:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Fetch released review evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p docs/video-reviews
+          gh release download lateral-raises-anatomy-20261202 --pattern 'review.jpg' --pattern 'atlas-qa.json' --dir "$RUNNER_TEMP/review"
+          cp "$RUNNER_TEMP/review/review.jpg" docs/video-reviews/lateral-raises-anatomy-20261202.jpg
+          cp "$RUNNER_TEMP/review/atlas-qa.json" docs/video-reviews/lateral-raises-anatomy-20261202.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/video-reviews/lateral-raises-anatomy-20261202.*
+          if ! git diff --cached --quiet; then
+            git commit -m 'docs: archive anatomical cinema contact sheet and technical QA'
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anatomy-visual-review
+          path: docs/video-reviews/lateral-raises-anatomy-20261202.*
+          retention-days: 30
