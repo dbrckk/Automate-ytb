@@ -1,0 +1,30 @@
+name: Acquire licensed anatomy asset for local production
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/anatomy-asset.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch and verify pinned atlas
+        run: |
+          set -euo pipefail
+          mkdir -p atlas
+          base=https://raw.githubusercontent.com/Charleeh/ecorche/320805e06aee51e2e6f6b22533eb2a59d43f2d4d
+          curl -fL --retry 3 "$base/model/ecorche.glb" -o atlas/ecorche.glb
+          curl -fL --retry 3 "$base/ATTRIBUTION.md" -o atlas/ATTRIBUTION.md
+          curl -fL --retry 3 "$base/LICENSES/CC-BY-SA-4.0.txt" -o atlas/CC-BY-SA-4.0.txt
+          test "$(wc -c < atlas/ecorche.glb)" -eq 14314536
+          sha256sum atlas/ecorche.glb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: licensed-ecorche-atlas
+          path: atlas/
+          retention-days: 7
+          compression-level: 1
