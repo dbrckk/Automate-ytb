@@ -2,8 +2,20 @@
   "schemaVersion": 1,
   "source": "GitHub Releases, not temporary GitHub Actions artifacts",
   "publicationApproved": false,
-  "count": 204,
+  "count": 205,
   "videos": [
+    {
+      "id": "lateral-raises-anatomy-final-20261202/lateral-raises-anatomy.mp4",
+      "topic": "lateral-raises-anatomy",
+      "category": "other",
+      "releaseTag": "lateral-raises-anatomy-final-20261202",
+      "publishedAt": "2026-12-02T20:23:37Z",
+      "status": "technical-preview-unreviewed",
+      "mp4": "https://github.com/dbrckk/Automate-ytb/releases/download/lateral-raises-anatomy-final-20261202/lateral-raises-anatomy.mp4",
+      "release": "https://github.com/dbrckk/Automate-ytb/releases/tag/lateral-raises-anatomy-final-20261202",
+      "bytes": 8104237,
+      "sha256": "sha256:f7d18e1f88d10cc43c496b45dc2b1bcb5e1cafa14ca70c987f6f162bb6f4035c"
+    },
     {
       "id": "biceps-curl-biomechanics-20261130/the-biceps-curl.mp4",
       "topic": "the-biceps-curl",
