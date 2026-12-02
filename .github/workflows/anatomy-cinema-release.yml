@@ -1,0 +1,96 @@
+name: Anatomical cinema — real atlas lateral raises
+on:
+  push:
+    branches: [main]
+    paths:
+      - production/biomechanics/anatomy-cinema/**
+      - .github/workflows/anatomy-cinema-release.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: anatomy-cinema
+  cancel-in-progress: false
+jobs:
+  render:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ANATOMY_OUT: build/anatomy-cinema
+      ANATOMY_MODEL: build/anatomy-cinema/ecorche.glb
+      OPENBLAS_NUM_THREADS: '1'
+      LP_NUM_THREADS: '4'
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      VTK_DEFAULT_OPENGL_WINDOW: vtkEGLRenderWindow
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch pinned anatomical atlas and attribution
+        run: |
+          set -euo pipefail
+          mkdir -p "$ANATOMY_OUT"
+          base=https://raw.githubusercontent.com/Charleeh/ecorche/320805e06aee51e2e6f6b22533eb2a59d43f2d4d
+          curl -fL --retry 4 --max-time 180 "$base/model/ecorche.glb" -o "$ANATOMY_MODEL"
+          curl -fL --retry 4 "$base/ATTRIBUTION.md" -o "$ANATOMY_OUT/ATTRIBUTION.md"
+          curl -fL --retry 4 "$base/LICENSES/CC-BY-SA-4.0.txt" -o "$ANATOMY_OUT/CC-BY-SA-4.0.txt"
+          test "$(wc -c < "$ANATOMY_MODEL")" -eq 14314536
+      - name: Install software-rendering and mastering dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-lato libegl1 libgl1 libglx-mesa0 libegl-mesa0 libgl1-mesa-dri
+          python -m pip install 'numpy>=1.26,<2.3' 'vtk==9.4.2' 'Pillow>=10,<13' 'opencv-python-headless>=4.10,<5'
+      - name: Render actual anatomical mesh animation
+        run: python production/biomechanics/anatomy-cinema/render.py
+      - name: Validate streams, decoded pixels and mastered audio
+        run: |
+          set -euo pipefail
+          file="$ANATOMY_OUT/lateral-raises-anatomy.mp4"
+          ffmpeg -v error -xerror -i "$file" -f null -
+          ffprobe -v error -show_format -show_streams -of json "$file" > "$ANATOMY_OUT/probe.json"
+          ffmpeg -hide_banner -i "$file" -af loudnorm=I=-14:TP=-1.5:LRA=9:print_format=json -vn -f null - 2> "$ANATOMY_OUT/loudness.log"
+          python - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          from PIL import Image
+          import numpy as np
+          root=Path(os.environ['ANATOMY_OUT'])
+          p=json.loads((root/'probe.json').read_text())
+          v=next(s for s in p['streams'] if s['codec_type']=='video')
+          a=next(s for s in p['streams'] if s['codec_type']=='audio')
+          assert (v['width'],v['height'],v['avg_frame_rate'],int(v['nb_frames']))==(1080,1920,'30/1',900)
+          assert v['codec_name']=='h264' and a['codec_name']=='aac' and a['channels']==2 and a['sample_rate']=='48000'
+          assert abs(float(p['format']['duration'])-30)<.08
+          q=json.loads((root/'atlas-qa.json').read_text())
+          assert q['deltoid_meshes']>=3 and q['moving_meshes']>20 and q['static_meshes']>30
+          for im in root.glob('frame-*.jpg'):
+              x=np.asarray(Image.open(im))[240:1000]
+              assert x.std()>15, f'Blank or insufficient content: {im}'
+          loud=json.loads(re.findall(r'\{[^{}]+\}',(root/'loudness.log').read_text())[-1])
+          assert float(loud['input_tp'])<=-1 and -17<=float(loud['input_i'])<=-12, loud
+          q['loudness_lufs']=float(loud['input_i'])
+          q['true_peak_dbtp']=float(loud['input_tp'])
+          (root/'atlas-qa.json').write_text(json.dumps(q,indent=2))
+          print(q)
+          PY
+      - name: Publish completed movie, contact sheet and credits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=lateral-raises-anatomy-20261202
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" "$ANATOMY_OUT/lateral-raises-anatomy.mp4" "$ANATOMY_OUT/review.jpg" "$ANATOMY_OUT/atlas-qa.json" "$ANATOMY_OUT/ATTRIBUTION.md" "$ANATOMY_OUT/CC-BY-SA-4.0.txt" --target "$GITHUB_SHA" --title 'Why Lateral Raises Get Harder — Anatomical Cinema' --notes-file production/biomechanics/anatomy-cinema/README.md --prerelease --latest=false
+          fi
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/lateral-raises-anatomy.mp4"
+          curl -fsSL --retry 4 --retry-all-errors --max-time 180 "$url" -o "$RUNNER_TEMP/public.mp4"
+          cmp "$ANATOMY_OUT/lateral-raises-anatomy.mp4" "$RUNNER_TEMP/public.mp4"
+          sha256sum "$ANATOMY_OUT/lateral-raises-anatomy.mp4"
+          echo "$url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Refresh video history
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/update_video_history.py
