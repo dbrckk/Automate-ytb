@@ -1,0 +1,80 @@
+name: What If Earth Had Rings — ray-cast animation
+on:
+  push:
+    branches: [main]
+    paths:
+      - production/earth-rings/**
+      - .github/workflows/earth-rings-release.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: earth-rings-release
+  cancel-in-progress: false
+jobs:
+  render:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RINGS_OUT: build/earth-rings
+      EARTH_SHAPEFILE: build/earth-rings/geography/ne_110m_admin_0_countries.shp
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install rendering and geographic dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-lato unzip
+          python -m pip install 'numpy>=1.26,<2.4' 'scipy>=1.12,<2' 'opencv-python-headless>=4.10,<5' 'Pillow>=10,<14' 'geopandas>=1,<2'
+          mkdir -p "$RINGS_OUT/geography"
+          curl -fsSL --retry 4 --max-time 120 https://naturalearth.s3.amazonaws.com/110m_cultural/ne_110m_admin_0_countries.zip -o "$RUNNER_TEMP/naturalearth.zip"
+          unzip -q "$RUNNER_TEMP/naturalearth.zip" -d "$RINGS_OUT/geography"
+          test -s "$EARTH_SHAPEFILE"
+      - name: Render five scenes and original score
+        run: |
+          python production/earth-rings/render.py --preview
+          python production/earth-rings/render.py
+      - name: Verify the final movie
+        run: |
+          set -euo pipefail
+          file="$RINGS_OUT/earth-with-rings.mp4"
+          ffprobe -v error -show_format -show_streams -of json "$file" > "$RINGS_OUT/probe.json"
+          ffmpeg -hide_banner -i "$file" -vn -af loudnorm=I=-14:TP=-1.5:LRA=9:print_format=json -f null - 2> "$RINGS_OUT/loudness.log"
+          python - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          root=Path(os.environ['RINGS_OUT'])
+          p=json.loads((root/'probe.json').read_text())
+          v=next(s for s in p['streams'] if s['codec_type']=='video')
+          a=next(s for s in p['streams'] if s['codec_type']=='audio')
+          assert (v['width'],v['height'],v['avg_frame_rate'],int(v['nb_frames']))==(1080,1920,'30/1',960)
+          assert v['codec_name']=='h264' and a['codec_name']=='aac' and a['sample_rate']=='48000' and a['channels']==2
+          assert abs(float(p['format']['duration'])-32)<0.08
+          q=json.loads(re.findall(r'\{[^{}]+\}',(root/'loudness.log').read_text())[-1])
+          assert -17<=float(q['input_i'])<=-12 and float(q['input_tp'])<=-1,q
+          print(q)
+          PY
+      - name: Publish completed movie and verify public download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=earth-with-rings-20261205
+          asset="$RINGS_OUT/earth-with-rings.mp4"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" "$asset" "$RINGS_OUT/review.jpg" --target "$GITHUB_SHA" --title 'What If Earth Had Rings?' --notes-file production/earth-rings/README.md --prerelease --latest=false
+          fi
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/earth-with-rings.mp4"
+          curl -fsSL --retry 4 --retry-all-errors --max-time 180 "$url" -o "$RUNNER_TEMP/public.mp4"
+          cmp "$asset" "$RUNNER_TEMP/public.mp4"
+          sha256sum "$asset"
+          echo "$url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Refresh video history
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/update_video_history.py
