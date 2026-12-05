@@ -2,8 +2,32 @@
   "schemaVersion": 1,
   "source": "GitHub Releases, not temporary GitHub Actions artifacts",
   "publicationApproved": false,
-  "count": 206,
+  "count": 208,
   "videos": [
+    {
+      "id": "science-preview-volcano-eruption-47522994029/volcano-eruption.mp4",
+      "topic": "volcano-eruption",
+      "category": "science",
+      "releaseTag": "science-preview-volcano-eruption-47522994029",
+      "publishedAt": "2026-12-05T13:11:40Z",
+      "status": "technical-preview-unreviewed",
+      "mp4": "https://github.com/dbrckk/Automate-ytb/releases/download/science-preview-volcano-eruption-47522994029/volcano-eruption.mp4",
+      "release": "https://github.com/dbrckk/Automate-ytb/releases/tag/science-preview-volcano-eruption-47522994029",
+      "bytes": 15265278,
+      "sha256": "sha256:944de6482474d66665507bba746ca2b38cce2fb9df689416adf631c4f749016d"
+    },
+    {
+      "id": "premium-chapters-47522475540-1/maglev-visual-draft.mp4",
+      "topic": "maglev-visual-draft",
+      "category": "other",
+      "releaseTag": "premium-chapters-47522475540-1",
+      "publishedAt": "2026-12-05T13:03:48Z",
+      "status": "technical-preview-unreviewed",
+      "mp4": "https://github.com/dbrckk/Automate-ytb/releases/download/premium-chapters-47522475540-1/maglev-visual-draft.mp4",
+      "release": "https://github.com/dbrckk/Automate-ytb/releases/tag/premium-chapters-47522475540-1",
+      "bytes": 4519870,
+      "sha256": "sha256:3fc58ada65f087e4de0c63249c5c3b8ed2cfffef587f838562dcfff3b9141f5a"
+    },
     {
       "id": "earth-with-rings-20261205/earth-with-rings.mp4",
       "topic": "earth-with-rings",
