@@ -18,8 +18,9 @@ import wave
 
 from .encoding_profiles import aac_args
 from .master_timeline import MasterTimeline
+from .cinematic_foley import synthesize, VERSION as MATERIAL_VERSION
 
-VERSION = "causal-foley-stereo-48k-v1"
+VERSION = "causal-foley-stereo-48k-v2"
 RATE = 48000
 BLOCK = 4096
 TAU = math.tau
@@ -42,27 +43,6 @@ def _digest(path: Path) -> str:
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
-
-
-def _sfx(index: int, profile: tuple[float, float, float], seed: int,
-         family: str) -> float:
-    """Time-domain deterministic transient, with no random global state."""
-    duration, base, decay = profile
-    t = index / RATE
-    if t < 0 or t >= duration:
-        return 0.
-    attack = min(1., t / (.024 if family in {"whoosh", "water"} else .006))
-    fade = min(1., (duration - t) / .018)
-    envelope = attack * fade * math.exp(-decay * t)
-    # Low-frequency movement is shaped to create real but restrained accents;
-    # fractional frequency slope creates rises for growth/scale/reveals.
-    sweep = 160 if family in {"growth", "scale-transition", "reveal"} else -40
-    phase = TAU * (base*t + .5*sweep*t*t)
-    detune = (seed % 29) * .004
-    tone = math.sin(phase + detune) + .23 * math.sin(phase*1.98 + detune)
-    airy = .32 * math.sin(TAU * (base * 1.43*t + .17 * math.sin(27*t)) +
-                          seed % 19)
-    return envelope * (tone*.69 + airy)
 
 
 def create_causal_foley(*, timeline: MasterTimeline, output: Path,
@@ -95,7 +75,8 @@ def create_causal_foley(*, timeline: MasterTimeline, output: Path,
                               "big")
         seconds, _, _ = PROFILES[cue["family"]]
         profiles.append({
-            "cue": cue, "profile": PROFILES[cue["family"]],
+            "cue": cue,
+            "samples": synthesize(cue["family"], seed, *PROFILES[cue["family"]]),
             "start": cue["atSample"],
             "end": min(total, cue["atSample"] + round(seconds * RATE)),
             "seed": seed,
@@ -104,6 +85,14 @@ def create_causal_foley(*, timeline: MasterTimeline, output: Path,
         })
     output = output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
+    # Bound simultaneous cue headroom before PCM conversion; avoid hard clipping.
+    edges = sorted([(e["start"], e["gain"]) for e in profiles] +
+                   [(e["end"], -e["gain"]) for e in profiles])
+    running = max_gain = 0.0
+    for _, delta in edges:
+        running += delta
+        max_gain = max(max_gain, running)
+    headroom = min(1., .89 / max(1e-9, max_gain * .78 * 1.125))
     peak = 0
     with wave.open(str(output), "wb") as wav:
         wav.setnchannels(2)
@@ -119,21 +108,21 @@ def create_causal_foley(*, timeline: MasterTimeline, output: Path,
                 for absolute in range(lo, hi):
                     j = absolute - first
                     local = absolute - e["start"]
-                    signal = (e["gain"] * _sfx(local, e["profile"], e["seed"],
-                                              e["cue"]["family"]))
+                    signal = e["gain"] * e["samples"][local]
                     left[j] += signal * (1.-e["pan"])
                     right[j] += signal * (1.+e["pan"])
             pcm = array("h")
             for l, r in zip(left, right):
                 for sample in (l, r):
-                    v = int(round(max(-.9, min(.9, sample)) * 32767))
+                    v = int(round(sample * headroom * 32767))
                     peak = max(peak, abs(v))
                     pcm.append(v)
             if sys.byteorder != "little":
                 pcm.byteswap()
             wav.writeframesraw(pcm.tobytes())
     report = {
-        "version": VERSION,
+        "version": VERSION, "materialEngine": MATERIAL_VERSION,
+        "overlapHeadroomGain": round(headroom, 6),
         "source": "procedural-original-no-third-party-assets",
         "sampleRateHz": RATE, "channels": 2,
         "durationSeconds": total / RATE, "samplesPerChannel": total,
@@ -180,34 +169,45 @@ def mix_causal_foley(*, silent_video: Path, foley: Path, output: Path,
     has_voice, has_music = voice is not None, music is not None
     parts: list[str] = []
     channels: list[str] = []
+    # Pad/trim all sidechain controls to the exact episode length. Short voice
+    # stems must not truncate music or effects after the final spoken word.
+    fit = f"aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration={duration_seconds:.6f}"
+    index = len(paths)-1
+    cue = f"[{index}:a]{fit},highpass=f=45,volume=0.68"
+    if has_music:
+        parts.append(cue + ",asplit=2[effects][cuecontrol]")
+    else:
+        parts.append(cue + "[effects]")
     if has_voice:
-        voice_index = 1
-        speech = (f"[{voice_index}:a]aresample=48000,highpass=f=70,"
+        speech = (f"[1:a]{fit},highpass=f=70,"
                   "acompressor=threshold=0.15:ratio=2:attack=12:release=160")
         if has_music:
-            parts.append(speech + ",asplit=2[spoken][control]")
+            parts.append(speech + ",asplit=3[spoken][voicebed][voicefx]")
         else:
-            parts.append(speech + "[spoken]")
+            parts.append(speech + ",asplit=2[spoken][voicefx]")
         channels.append("[spoken]")
+        parts.append("[effects][voicefx]sidechaincompress="
+                     "threshold=0.035:ratio=2.5:attack=8:release=180[protectedfx]")
+        channels.append("[protectedfx]")
+    else:
+        channels.append("[effects]")
     if has_music:
         music_index = 2 if has_voice else 1
-        parts.append(f"[{music_index}:a]aresample=48000,highpass=f=70,"
-                     "volume=0.24[bed]")
+        parts.append(f"[{music_index}:a]{fit},highpass=f=45,"
+                     "volume=0.32[bed]")
+        parts.append("[bed][cuecontrol]sidechaincompress="
+                     "threshold=0.025:ratio=3:attack=5:release=240[eventbed]")
         if has_voice:
-            parts.append("[bed][control]sidechaincompress="
-                         "threshold=0.02:ratio=7:attack=25:release=350[ducked]")
+            parts.append("[eventbed][voicebed]sidechaincompress="
+                         "threshold=0.02:ratio=7:attack=20:release=350[ducked]")
             channels.append("[ducked]")
         else:
-            channels.append("[bed]")
-    index = len(paths)-1
-    parts.append(f"[{index}:a]aresample=48000,highpass=f=60,"
-                 "volume=0.58[causal]")
-    channels.append("[causal]")
-    target = -16 if has_voice else -24
+            channels.append("[eventbed]")
+    target = -16 if has_voice else (-14.5 if profile == "high" else -24)
     parts.append("".join(channels) +
                  f"amix=inputs={len(channels)}:duration=longest:normalize=0,"
-                 "alimiter=limit=0.92,"
-                 f"loudnorm=I={target}:LRA=11:TP=-1.5[out]")
+                 f"loudnorm=I={target}:LRA=9:TP=-1.8,"
+                 "aresample=48000,alimiter=limit=0.82:level=false:latency=true[out]")
     command = [
         "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
         *inputs, "-filter_complex", ";".join(parts),

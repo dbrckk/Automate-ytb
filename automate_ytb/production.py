@@ -775,9 +775,10 @@ def render(*, plan_path: Path, output: Path, audio: Path | None = None,
         "audioMastering": ("ffmpeg-loudnorm-ebu-r128-single-pass"
                            if audio is not None or music is not None else "none"),
         "targetIntegratedLufs": (-16 if audio is not None else
-                                 -24 if music is not None else None),
-        "targetTruePeakDbtp": (-1.5 if audio is not None or music is not None
-                               else None),
+                                 (-14.5 if foley_report is not None and render_profile == "high" else -24)
+                                 if music is not None else None),
+        "targetTruePeakDbtp": (-1.8 if foley_report is not None else
+                               -1.5 if audio is not None or music is not None else None),
         "audioMixMode": (
             causal_mix_mode if foley_report is not None else
             ("ducked-narration-plus-original-bed" if music is not None and audio is not None

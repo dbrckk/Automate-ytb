@@ -1,0 +1,61 @@
+name: Cinematic Foley integration review
+on:
+  push:
+    branches: [main]
+    paths:
+      - automate_ytb/cinematic_foley.py
+      - automate_ytb/foley_engine.py
+      - .github/workflows/cinematic-foley-review.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install existing rendering dependencies
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+          python -m pip install -e '.[motion]'
+      - name: Run existing real encoded Foley regressions
+        run: python -m unittest discover -s tests -p test_foley_engine.py -v
+      - name: Inspect high-profile mix on actual H264 and AAC
+        run: |
+          set -euo pipefail
+          mkdir -p build/foley-review
+          ffmpeg -v error -y -f lavfi -i color=c=0x20324c:s=288x512:r=30:d=8 -c:v libx264 -pix_fmt yuv420p build/foley-review/video.mp4
+          ffmpeg -v error -y -f lavfi -i sine=frequency=140:duration=8 -ar 48000 build/foley-review/music.wav
+          python - <<'PY'
+          from pathlib import Path
+          from automate_ytb.master_timeline import MasterTimeline, Beat, WorldObject, PropertyEvent, SoundCue
+          from automate_ytb.foley_engine import create_causal_foley, mix_causal_foley
+          from automate_ytb.media_qa import _audio_measurements
+          root=Path('build/foley-review')
+          timeline=MasterTimeline(total_frames=240,fps=30,audio_sample_rate=48000,
+            objects=[WorldObject('actor',{'x':0.})], beats=[Beat('scene',0,240)],
+            events=[PropertyEvent('action-'+str(i),'actor','x',i*30+2,i*30+20,float(i),float(i+1)) for i in range(8)],
+            cues=[SoundCue('cue-'+str(i),'action-'+str(i),kind,gain_db=-12) for i,kind in enumerate(('contact','count','electrical','water','whoosh','growth','scale-transition','reveal'))])
+          q=create_causal_foley(timeline=timeline,output=root/'effects.wav',duration_seconds=8)
+          assert q['cueCount']==8 and q['samplesPerChannel']==384000
+          mix_causal_foley(silent_video=root/'video.mp4',foley=root/'effects.wav',music=root/'music.wav',output=root/'mixed.mp4',duration_seconds=8,profile='high')
+          m=_audio_measurements(root/'mixed.mp4')
+          print(m)
+          assert -17<=m['integratedLufs']<=-12 and m['truePeakDbtp']<=-1, m
+          PY
+          ffmpeg -v error -xerror -i build/foley-review/mixed.mp4 -f null -
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cinematic-foley-review
+          path: |
+            build/foley-review/mixed.mp4
+            build/foley-review/foley-report.json
+          retention-days: 7
