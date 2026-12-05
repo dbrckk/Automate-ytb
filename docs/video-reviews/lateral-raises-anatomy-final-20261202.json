@@ -1,0 +1,12 @@
+{
+  "model_sha256": "9744d3dffced835961104447d23a781ad469588289ce322d84d000e0d498326c",
+  "static_meshes": 316,
+  "moving_meshes": 66,
+  "deforming_meshes": 18,
+  "deltoid_meshes": 3,
+  "side": "left",
+  "initial_angle": 9.918769571162406,
+  "reference_wrist_radius": 0.5101173520088196,
+  "loudness_lufs": -15.37,
+  "true_peak_dbtp": -1.82
+}
