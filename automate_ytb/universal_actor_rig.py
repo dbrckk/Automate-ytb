@@ -224,7 +224,10 @@ def same_authored_actor_world(a: dict, b: dict) -> bool:
     def ids(beat):
         from .universal_vector_art import vector_sha256
         layers=tuple(sorted(
-            [(layer["z"],"file:"+layer["file"])
+            [(layer["z"],"file:"+layer["file"]+
+              (":"+"|".join(key+"="+value for key,value in
+                            sorted(layer["surfaceMaps"].items()))
+               if "surfaceMaps" in layer else ""))
              for layer in beat.get("visualLayers",[])] +
             [(layer["z"],"vector:"+layer["id"]+":"+vector_sha256(layer))
              for layer in beat.get("visualVectors",[])]))

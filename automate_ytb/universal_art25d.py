@@ -26,9 +26,10 @@ def validate_layers(raw) -> list[dict]:
     result = []
     depth = set()
     for entry in raw:
-        if type(entry) is not dict or set(entry) != {
-                "file", "z", "parallaxX", "parallaxY", "material",
-                "rights", "rightsConfirmed"}:
+        required = {"file", "z", "parallaxX", "parallaxY", "material",
+                    "rights", "rightsConfirmed"}
+        if (type(entry) is not dict or not required <= set(entry)
+                or set(entry) - required - {"surfaceMaps"}):
             raise ValueError("Invalid original visual layer schema")
         name = entry["file"]
         if (type(name) is not str or not 1 <= len(name) <= 180
@@ -54,9 +55,16 @@ def validate_layers(raw) -> list[dict]:
         if (type(rights) is not str or not 12 <= len(rights.strip()) <= 500
                 or entry["rightsConfirmed"] is not True):
             raise ValueError("Explicit approved asset rights are required")
-        result.append({"file": name, "z": z, "parallaxX": xs[0],
-                       "parallaxY": xs[1], "material": material,
-                       "rights": rights.strip(), "rightsConfirmed": True})
+        record = {"file": name, "z": z, "parallaxX": xs[0],
+                  "parallaxY": xs[1], "material": material,
+                  "rights": rights.strip(), "rightsConfirmed": True}
+        if "surfaceMaps" in entry:
+            from .pbr_surface import validate_maps, validate_path
+            validate_path(name)
+            if material != "none":
+                raise ValueError("Mapped materials replace legacy silhouette lighting; set material to none")
+            record["surfaceMaps"] = validate_maps(entry["surfaceMaps"])
+        result.append(record)
     return result
 
 
@@ -73,6 +81,10 @@ def _image(path: Path, size: tuple[int,int], *, background: bool) -> Image.Image
             image = source.convert("RGBA")
     except (OSError, OverflowError) as exc:
         raise ValueError("Unreadable owned visual artwork") from exc
+    return _fit_art(image, size, background=background)
+
+
+def _fit_art(image: Image.Image, size: tuple[int,int], *, background: bool) -> Image.Image:
     if background:
         return ImageOps.fit(image,size,method=Image.Resampling.LANCZOS,
                             centering=(.5,.5))
@@ -109,11 +121,20 @@ def load_art_scenes(story: dict, brief_path: Path, width: int, height: int):
                 path=(root/item["file"]).resolve()
                 if not path.is_relative_to(root) or path.is_symlink():
                     raise ValueError("Visual asset must remain inside story folder")
-                canvas=_image(path,stage_size,background=item["z"] <= 10)
-                sha=hashlib.sha256(path.read_bytes()).hexdigest()
+                material_proof = None
+                if "surfaceMaps" in item:
+                    from .pbr_surface import render_surface
+                    native, material_proof = render_surface(root, item)
+                    canvas = _fit_art(native, stage_size, background=item["z"] <= 10)
+                    sha = material_proof["albedo"]["sha256"]
+                else:
+                    canvas = _image(path,stage_size,background=item["z"] <= 10)
+                    sha = hashlib.sha256(path.read_bytes()).hexdigest()
                 record={"beat":index,"fileName":path.name,"depth":item["z"],
                         "sha256":sha,"rightsStatement":item["rights"],
                         "rightsManuallyConfirmedByAuthor":True}
+                if material_proof is not None:
+                    record["mappedSurface"] = material_proof
             else:
                 from .universal_vector_art import render_vector_layer, vector_sha256
                 canvas=render_vector_layer(item,stage_size)

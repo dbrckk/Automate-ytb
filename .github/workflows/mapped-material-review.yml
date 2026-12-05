@@ -1,0 +1,94 @@
+name: Mapped materials — native texture and real animation review
+on:
+  push:
+    branches: [main]
+    paths:
+      - automate_ytb/pbr_surface.py
+      - automate_ytb/universal_art25d.py
+      - automate_ytb/universal_actor_rig.py
+      - scripts/review_pbr_surfaces.py
+      - .github/workflows/mapped-material-review.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install existing free media dependencies
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+          python -m pip install -e '.[motion]'
+      - name: Render native material maps and moving illumination
+        run: python scripts/review_pbr_surfaces.py --out build/material-review --motion
+      - name: Verify authored maps through the actual universal scene loader
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json,subprocess
+          from pathlib import Path
+          from PIL import Image
+          from automate_ytb.universal_art25d import validate_layers,load_art_scenes,render_art_stage
+          from automate_ytb.universal_kinetic import read_story,timeline_for,frame_image
+          root=Path('build/material-review')
+          layer={'file':'albedo.png','z':45,'parallaxX':0.8,'parallaxY':0.4,'material':'none',
+            'rights':'Original generated relief geometry and material maps, all locally authored.',
+            'rightsConfirmed':True,
+            'surfaceMaps':{x:x+'.png' for x in ('normal','roughness','metallic','occlusion')}}
+          beat={'kind':'concept','title':'Light reveals relief','narration':'Surface normals determine how each slope reflects light.',
+                'nodes':['Rock relief','Studio light'],'visualLayers':[layer]}
+          story_path=root/'story.json'
+          story_path.write_text(json.dumps({'schemaVersion':1,'language':'en','topic':'Original material study',
+              'beats':[beat,dict(beat,title='The same material moves')]}))
+          story=read_story(story_path)
+          scenes,proof=load_art_scenes(story,story_path,720,1280)
+          assert len(proof)==2 and all(r['mappedSurface']['nativeWidth']==1024 for r in proof)
+          assert all(len(r['mappedSurface']['maps'])==4 for r in proof)
+          assert render_art_stage(scenes[0],0,0,60).tobytes()!=render_art_stage(scenes[0],59,0,60).tobytes()
+          # Existing layer schema continues to work; unsafe map paths fail.
+          legacy={k:v for k,v in layer.items() if k!='surfaceMaps'}
+          assert 'surfaceMaps' not in validate_layers([legacy])[0]
+          for invalid in ('../normal.png','/tmp/normal.png','https://invalid/normal.png'):
+              try:
+                  validate_layers([dict(layer,surfaceMaps=dict(layer['surfaceMaps'],normal=invalid))])
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError('unsafe map accepted')
+          # Verify actual story animation using the production frame function.
+          bounds=[0,60,120]
+          timeline=timeline_for(story,bounds)
+          cmd=['ffmpeg','-nostdin','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','720x1280','-r','30','-i','-',
+            '-an','-c:v','libx264','-preset','veryfast','-crf','19','-pix_fmt','yuv420p',str(root/'pipeline-motion.mp4')]
+          p=subprocess.Popen(cmd,stdin=subprocess.PIPE)
+          try:
+              for i in range(120):
+                  im=frame_image(story,timeline,bounds,i,720,1280,art_scenes=scenes)
+                  assert im.size==(720,1280)
+                  p.stdin.write(im.convert('RGB').tobytes())
+          finally:
+              p.stdin.close()
+          assert p.wait()==0
+          subprocess.run(['ffmpeg','-v','error','-xerror','-i',str(root/'pipeline-motion.mp4'),'-f','null','-'],check=True)
+          (root/'pipeline-provenance.json').write_text(json.dumps(proof,indent=2))
+          print('Mapped material story, native maps, original alpha, frame motion and decode verified.')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mapped-material-review
+          path: |
+            build/material-review/material-review.jpg
+            build/material-review/material-motion.mp4
+            build/material-review/pipeline-motion.mp4
+            build/material-review/material-provenance.json
+            build/material-review/pipeline-provenance.json
+          retention-days: 14
