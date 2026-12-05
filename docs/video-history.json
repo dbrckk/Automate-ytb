@@ -2,8 +2,20 @@
   "schemaVersion": 1,
   "source": "GitHub Releases, not temporary GitHub Actions artifacts",
   "publicationApproved": false,
-  "count": 205,
+  "count": 206,
   "videos": [
+    {
+      "id": "earth-with-rings-20261205/earth-with-rings.mp4",
+      "topic": "earth-with-rings",
+      "category": "other",
+      "releaseTag": "earth-with-rings-20261205",
+      "publishedAt": "2026-12-05T12:55:43Z",
+      "status": "technical-preview-unreviewed",
+      "mp4": "https://github.com/dbrckk/Automate-ytb/releases/download/earth-with-rings-20261205/earth-with-rings.mp4",
+      "release": "https://github.com/dbrckk/Automate-ytb/releases/tag/earth-with-rings-20261205",
+      "bytes": 8661187,
+      "sha256": "sha256:d4e85656233dd07ca27da874b9429f3ae6a9daee4af6a31f4bbaac34f72c1382"
+    },
     {
       "id": "lateral-raises-anatomy-final-20261202/lateral-raises-anatomy.mp4",
       "topic": "lateral-raises-anatomy",
