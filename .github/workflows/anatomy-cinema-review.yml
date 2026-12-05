@@ -4,12 +4,16 @@ on:
     workflows: ['Anatomical cinema — real atlas lateral raises']
     types: [completed]
     branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/anatomy-cinema-review.yml
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   archive:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -27,7 +31,8 @@ jobs:
           cp "$RUNNER_TEMP/review/atlas-qa.json" docs/video-reviews/lateral-raises-anatomy-final-20261202.json
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add docs/video-reviews/lateral-raises-anatomy-final-20261202.*
+          git add -f -- docs/video-reviews/lateral-raises-anatomy-final-20261202.jpg
+          git add -- docs/video-reviews/lateral-raises-anatomy-final-20261202.json
           if ! git diff --cached --quiet; then
             git commit -m 'docs: archive anatomical cinema contact sheet and technical QA'
             git pull --rebase origin main

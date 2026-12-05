@@ -119,8 +119,14 @@ class PremiumReleaseRequestTests(unittest.TestCase):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         self.assertLess(
             workflow.index("python -m automate_ytb.premium_request"),
-            workflow.index("python -m pip install"),
+            workflow.index("Install open-source CPU narration and media dependencies"),
         )
+        gate = workflow.index("python -m automate_ytb.premium_request")
+        self.assertLess(gate, workflow.index("uses: actions/cache@v4"))
+        early_installs = [line.strip() for line in workflow[:gate].splitlines()
+                          if "pip install" in line]
+        self.assertEqual(len(early_installs), 1)
+        self.assertIn("'Pillow>=10,<13'", early_installs[0])
         self.assertIn("--voice kokoro", workflow)
         self.assertIn("--width 1080", workflow)
         self.assertIn("--full-decode", workflow)
