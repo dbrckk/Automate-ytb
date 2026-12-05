@@ -2,8 +2,32 @@
   "schemaVersion": 1,
   "source": "GitHub Releases, not temporary GitHub Actions artifacts",
   "publicationApproved": false,
-  "count": 209,
+  "count": 211,
   "videos": [
+    {
+      "id": "water-floats-on-heat-20261205/why-water-floats-on-heat.mp4",
+      "topic": "why-water-floats-on-heat",
+      "category": "other",
+      "releaseTag": "water-floats-on-heat-20261205",
+      "publishedAt": "2026-12-05T13:29:39Z",
+      "status": "technical-preview-unreviewed",
+      "mp4": "https://github.com/dbrckk/Automate-ytb/releases/download/water-floats-on-heat-20261205/why-water-floats-on-heat.mp4",
+      "release": "https://github.com/dbrckk/Automate-ytb/releases/tag/water-floats-on-heat-20261205",
+      "bytes": 5415715,
+      "sha256": "sha256:cb97659248a1d3ad7383f19f87bf714effde5a076b6716ee801c24967f8e4482"
+    },
+    {
+      "id": "premium-chapters-47524147614-1/maglev-visual-draft.mp4",
+      "topic": "maglev-visual-draft",
+      "category": "other",
+      "releaseTag": "premium-chapters-47524147614-1",
+      "publishedAt": "2026-12-05T13:21:53Z",
+      "status": "technical-preview-unreviewed",
+      "mp4": "https://github.com/dbrckk/Automate-ytb/releases/download/premium-chapters-47524147614-1/maglev-visual-draft.mp4",
+      "release": "https://github.com/dbrckk/Automate-ytb/releases/tag/premium-chapters-47524147614-1",
+      "bytes": 4533279,
+      "sha256": "sha256:db8eb52e4e4ed01f3c0b9a9bf43ab333395bbdd3e726474e4c1ba8838b74c55b"
+    },
     {
       "id": "science-preview-aurora-dance-47522994145/aurora-dance.mp4",
       "topic": "aurora-dance",
