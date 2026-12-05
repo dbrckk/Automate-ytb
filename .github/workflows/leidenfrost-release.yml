@@ -1,0 +1,67 @@
+name: Why Water Floats on Heat — original macro animation
+on:
+  push:
+    branches: [main]
+    paths:
+      - production/leidenfrost/**
+      - .github/workflows/leidenfrost-release.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: leidenfrost-release
+  cancel-in-progress: false
+jobs:
+  render:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LEIDENFROST_OUT: build/leidenfrost
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install original animation dependencies
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+          python -m pip install 'numpy>=1.26,<2.4' 'scipy>=1.12,<2' 'opencv-python-headless>=4.10,<5' 'Pillow>=10,<14'
+      - name: Render original animation and soundtrack
+        run: python production/leidenfrost/render.py
+      - name: Validate encoded deliverable and mastering
+        run: |
+          set -euo pipefail
+          python -m automate_ytb.encoded_review --video "$LEIDENFROST_OUT/why-water-floats-on-heat.mp4" --report "$LEIDENFROST_OUT/encoded-review.json"
+          python - <<'PY'
+          import json,subprocess
+          from pathlib import Path
+          p=Path('build/leidenfrost/why-water-floats-on-heat.mp4')
+          q=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_format','-show_streams','-of','json',str(p)]))
+          v=next(s for s in q['streams'] if s['codec_type']=='video')
+          assert int(v['nb_frames'])==900 and abs(float(q['format']['duration'])-30)<.08
+          PY
+      - name: Publish and verify the actual public download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=water-floats-on-heat-20261205
+          asset="$LEIDENFROST_OUT/why-water-floats-on-heat.mp4"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" "$asset" "$LEIDENFROST_OUT/review.jpg" "$LEIDENFROST_OUT/encoded-review.json" --target "$GITHUB_SHA" --title 'Why Water Floats on Heat' --notes-file production/leidenfrost/README.md --prerelease --latest=false
+          fi
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/why-water-floats-on-heat.mp4"
+          curl -fsSL --retry 4 --retry-all-errors --max-time 180 "$url" -o "$RUNNER_TEMP/public.mp4"
+          cmp "$asset" "$RUNNER_TEMP/public.mp4"
+          echo "$url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Refresh video history
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/update_video_history.py

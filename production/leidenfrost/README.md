@@ -1,0 +1,7 @@
+# Why Water Floats on Heat
+
+Original 30-second educational illustration of the Leidenfrost effect. A sufficiently hot solid can support a liquid droplet on an insulating layer of its own vapor, reducing heat transfer relative to direct contact. The film thickness is exaggerated in the explanatory cross-section; the exact onset temperature depends on the system. Rebound trajectories, evaporation rates, reflections and refraction are artistic analytic approximations, not measured fluid dynamics or a CFD simulation. No instructions to handle hot surfaces. Sources: https://journals.aps.org/prl/abstract/10.1103/PhysRevLett.109.074301 and https://www.nature.com/articles/nature11418 .
+
+Four animated scenes with original procedural material textures, analytic ellipsoid normals, approximate Fresnel reflection and screen-space refraction, vapor tracers and English labels. Original stereo electronic score at 120 BPM with accents on the same integer frame clock as the illustrative rebounds and scene boundaries. No voice, stock video, downloaded imagery or external audio. Native 540x960, Lanczos export 1080x1920, 30 fps. Locally verified 900 frames, full decoding, -14.50 LUFS, -2.08 dBTP. Public workflow independently rebuilds and verifies its own output.
+
+Reproduce: Python 3.12, numpy, scipy, opencv-python-headless, Pillow, FFmpeg and Lato fonts. Run LEIDENFROST_OUT=build/leidenfrost python production/leidenfrost/render.py. This is a subject-specific renderer, not yet integrated with the general mapped material renderer.
