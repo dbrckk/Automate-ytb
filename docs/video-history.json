@@ -2,8 +2,20 @@
   "schemaVersion": 1,
   "source": "GitHub Releases, not temporary GitHub Actions artifacts",
   "publicationApproved": false,
-  "count": 208,
+  "count": 209,
   "videos": [
+    {
+      "id": "science-preview-aurora-dance-47522994145/aurora-dance.mp4",
+      "topic": "aurora-dance",
+      "category": "science",
+      "releaseTag": "science-preview-aurora-dance-47522994145",
+      "publishedAt": "2026-12-05T13:12:16Z",
+      "status": "technical-preview-unreviewed",
+      "mp4": "https://github.com/dbrckk/Automate-ytb/releases/download/science-preview-aurora-dance-47522994145/aurora-dance.mp4",
+      "release": "https://github.com/dbrckk/Automate-ytb/releases/tag/science-preview-aurora-dance-47522994145",
+      "bytes": 11483875,
+      "sha256": "sha256:c191422b1d69191f32cb62e188fca2cc69079aaf5d77e57fb309c47868fbb2d0"
+    },
     {
       "id": "science-preview-volcano-eruption-47522994029/volcano-eruption.mp4",
       "topic": "volcano-eruption",
