@@ -1,0 +1,68 @@
+name: How Small Can We Go — original 2D microscopic scale
+on:
+  push:
+    branches: [main]
+    paths:
+      - production/microscopic-scale/**
+      - .github/workflows/microscopic-scale-release.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: microscopic-scale-release
+  cancel-in-progress: false
+jobs:
+  render:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ZOOM_OUT: build/microscopic-scale
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install original vector and audio renderer
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null || ! test -f /usr/share/fonts/truetype/lato/Lato-Heavy.ttf || ! ldconfig -p | grep -q libcairo.so.2; then
+            sudo timeout 120 apt-get update -qq
+            sudo timeout 180 apt-get install -y -qq ffmpeg fonts-lato libcairo2
+          fi
+          python -m pip install 'numpy>=1.26,<2.4' 'scipy>=1.12,<2' 'opencv-python-headless>=4.10,<5' 'Pillow>=10,<14' 'CairoSVG>=2.7,<3'
+      - name: Render all original illustrations and synchronized score
+        run: python production/microscopic-scale/render.py
+      - name: Verify decoded MP4 and actual mastered AAC
+        run: |
+          set -euo pipefail
+          python -m automate_ytb.encoded_review --video "$ZOOM_OUT/how-small-can-we-go.mp4" --report "$ZOOM_OUT/encoded-review.json"
+          python - <<'PY'
+          import json,subprocess
+          p='build/microscopic-scale/how-small-can-we-go.mp4'
+          q=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_format','-show_streams','-of','json',p]))
+          v=next(s for s in q['streams'] if s['codec_type']=='video')
+          assert int(v['nb_frames'])==1020 and abs(float(q['format']['duration'])-34)<.08
+          PY
+      - name: Publish completed movie and verify public download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=microscopic-scale-20261206
+          asset="$ZOOM_OUT/how-small-can-we-go.mp4"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" "$asset" "$ZOOM_OUT/review.jpg" "$ZOOM_OUT/encoded-review.json" --target "$GITHUB_SHA" --title 'How Small Can We Go?' --notes-file production/microscopic-scale/README.md --prerelease --latest=false
+          fi
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/how-small-can-we-go.mp4"
+          curl -fsSL --retry 4 --retry-all-errors --max-time 180 "$url" -o "$RUNNER_TEMP/public.mp4"
+          cmp "$asset" "$RUNNER_TEMP/public.mp4"
+          sha256sum "$asset"
+          echo "$url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Refresh video history
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/update_video_history.py
