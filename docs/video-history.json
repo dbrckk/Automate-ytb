@@ -2,8 +2,20 @@
   "schemaVersion": 1,
   "source": "GitHub Releases, not temporary GitHub Actions artifacts",
   "publicationApproved": false,
-  "count": 211,
+  "count": 212,
   "videos": [
+    {
+      "id": "microscopic-scale-20261206/how-small-can-we-go.mp4",
+      "topic": "how-small-can-we-go",
+      "category": "other",
+      "releaseTag": "microscopic-scale-20261206",
+      "publishedAt": "2026-12-06T14:34:57Z",
+      "status": "technical-preview-unreviewed",
+      "mp4": "https://github.com/dbrckk/Automate-ytb/releases/download/microscopic-scale-20261206/how-small-can-we-go.mp4",
+      "release": "https://github.com/dbrckk/Automate-ytb/releases/tag/microscopic-scale-20261206",
+      "bytes": 8027925,
+      "sha256": "sha256:f01918047d5314f3ff3183553ad7ccc4b09c2846af48cdb54eb59743f8094a6e"
+    },
     {
       "id": "water-floats-on-heat-20261205/why-water-floats-on-heat.mp4",
       "topic": "why-water-floats-on-heat",
