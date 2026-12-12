@@ -1,0 +1,95 @@
+name: Premium Shorts — original deep male Kokoro narration
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'voice_requests/*.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  neural-male-voice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: kokoro-82m-voice-${{ runner.os }}-v1
+      - name: Validate source change before downloading any models
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" == "workflow_dispatch" ]]; then
+            source="voice_requests/earth-center-cinematic-20261212.txt"
+          else
+            mapfile -t sources < <(git diff --name-only --diff-filter=A "$BEFORE" "$GITHUB_SHA" -- 'voice_requests/*.txt')
+            if [[ "${#sources[@]}" -ne 1 ]]; then
+              echo "::error::Exactly one new voice request is required"; exit 1
+            fi
+            source="${sources[0]}"
+          fi
+          [[ -f "$source" && ! -L "$source" ]] || exit 1
+          [[ $(stat -c%s "$source") -le 1600 ]] || exit 1
+          echo "VOICE_SOURCE=$source" >> "$GITHUB_ENV"
+      - name: Install local CPU Kokoro and FFmpeg
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg espeak-ng fonts-dejavu-core
+          python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu 'torch>=2.3,<3'
+          python -m pip install --disable-pip-version-check -e '.[speech]'
+      - name: Synthesize original 24 kHz male narration and encode MP3
+        run: |
+          set -euo pipefail
+          mkdir -p build/premium-narration
+          python -m automate_ytb.short_voice \
+            --script "$VOICE_SOURCE" \
+            --output build/premium-narration/earth-center-voice.wav \
+            --language en --voice am_michael --style natural
+          ffmpeg -nostdin -hide_banner -loglevel error -y \
+            -i build/premium-narration/earth-center-voice.wav \
+            -af "highpass=f=70,acompressor=threshold=-19dB:ratio=2:attack=15:release=120" \
+            -c:a libmp3lame -ar 48000 -b:a 192k \
+            build/premium-narration/earth-center-voice.mp3
+      - name: Verify audio, publish immutable public asset and test anonymous download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="build/premium-narration"
+          mp3="$root/earth-center-voice.mp3"
+          test -s "$mp3"
+          ffmpeg -v error -xerror -i "$mp3" -f null -
+          python - <<'PY'
+          import json, pathlib
+          p=pathlib.Path('build/premium-narration/earth-center-voice.json')
+          d=json.loads(p.read_text())
+          assert d['voice']=='am_michael' and d['engine']=='kokoro-natural'
+          assert d['sampleRate']==24000 and 15 <= d['durationSeconds'] <= 60
+          assert d['publicationApproved'] is False
+          print('Neural evidence:',d['voice'],d['durationSeconds'])
+          PY
+          tag="earth-center-male-neural-${GITHUB_RUN_ID}"
+          sha256sum "$mp3" > "$root/SHA256SUMS.txt"
+          gh release create "$tag" "$mp3" "$root/earth-center-voice.json" "$root/SHA256SUMS.txt" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Original male narration — Journey to the Earth's core" \
+            --notes "Original Kokoro am_michael neutral English narration. Machine checked, human listening review still required. Voice for a cinematic Short. No uploaded reference-media bytes." \
+            --prerelease --latest=false
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/earth-center-voice.mp3"
+          curl --fail --silent --show-error --location --retry 4 \
+            "$url" -o "$RUNNER_TEMP/anonymous-voice.mp3"
+          test "$(sha256sum "$mp3"|cut -d' ' -f1)" = \
+            "$(sha256sum "$RUNNER_TEMP/anonymous-voice.mp3"|cut -d' ' -f1)"
+          echo "Verified original neural MP3: $url" >> "$GITHUB_STEP_SUMMARY"
