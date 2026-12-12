@@ -1,0 +1,143 @@
+name: Publish verified original studio Short to permanent release
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'release_requests/*.json'
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate single added studio delivery request
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          mapfile -t paths < <(git diff --name-only --diff-filter=A "$BEFORE" "$GITHUB_SHA" -- 'release_requests/*.json')
+          test "${#paths[@]}" -eq 1
+          test -f "${paths[0]}"
+          python - "${paths[0]}" <<'PY'
+          import json,os,pathlib,re,sys,urllib.parse
+          p=pathlib.Path(sys.argv[1])
+          if p.stat().st_size>5000: raise ValueError("Request too large")
+          d=json.loads(p.read_text(encoding="utf-8"))
+          if set(d)!=set(("sourceUrl","title","expectedBytes")): raise ValueError("Unexpected fields")
+          u=urllib.parse.urlsplit(d["sourceUrl"])
+          if (u.scheme!="https" or u.hostname!="gcdn.picsart.com"
+                  or u.username or u.password or u.port or u.query or u.fragment
+                  or not re.fullmatch(r"/media-engine/[a-z0-9-]{10,80}\.mp4",u.path)):
+              raise ValueError("Only final Picsart studio MP4 asset is permitted")
+          if type(d["expectedBytes"]) is not int or not 1_000_000 <= d["expectedBytes"] <= 250_000_000:
+              raise ValueError("Invalid expected size")
+          if type(d["title"]) is not str or len(d["title"])>120: raise ValueError("Invalid title")
+          with open(os.environ["GITHUB_ENV"],"a") as out:
+              print("SOURCE_URL="+d["sourceUrl"],file=out)
+              print("EXPECTED_BYTES="+str(d["expectedBytes"]),file=out)
+          PY
+      - name: Download exact exported film and independently decode every frame
+        run: |
+          set -euo pipefail
+          mkdir -p build/studio-release
+          root="build/studio-release"
+          video="$root/Earth-Center-Cinematic-Premium.mp4"
+          curl --fail --silent --show-error --location --retry 5 --retry-delay 2 \
+            --retry-all-errors --max-time 240 "$SOURCE_URL" -o "$video"
+          test "$(stat -c%s "$video")" -eq "$EXPECTED_BYTES"
+          ffprobe -v error -show_format -show_streams -of json "$video" > "$root/probe.json"
+          python - <<'PY'
+          import json,pathlib
+          p=pathlib.Path("build/studio-release")
+          data=json.loads((p/"probe.json").read_text())
+          video=[s for s in data["streams"] if s["codec_type"]=="video"]
+          audio=[s for s in data["streams"] if s["codec_type"]=="audio"]
+          assert len(video)==1 and len(audio)==1
+          assert video[0]["codec_name"]=="h264"
+          assert (video[0]["width"],video[0]["height"])==(1080,1920)
+          assert video[0]["avg_frame_rate"]=="30/1"
+          assert audio[0]["codec_name"]=="aac" and int(audio[0]["sample_rate"])==48000
+          assert abs(float(data["format"]["duration"])-34.0)<0.4
+          print("Verified 1080x1920, H264/AAC, 30fps, 34 seconds")
+          PY
+          ffmpeg -hide_banner -loglevel error -nostdin -xerror -i "$video" -f null -
+          ffmpeg -hide_banner -loglevel error -nostdin -y -ss 17 -i "$video" \
+            -frames:v 1 -q:v 3 "$root/Earth-Center-Cinematic-Cover.jpg"
+      - name: Preserve synchronized captions and technical source information
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json,hashlib,pathlib
+          p=pathlib.Path("build/studio-release")
+          beats=[
+            (0.61,3.84,"What if you could fall to Earth's center?"),
+            (3.84,5.86,"First, the crust. Just a thin skin."),
+            (5.86,11.86,"Below it, the mantle is solid rock... slowly flowing over millions of years."),
+            (11.86,15.94,"Nearly three thousand kilometers down, you reach the outer core."),
+            (15.94,21.42,"A vast ocean of liquid iron, swirling and helping create our magnetic field."),
+            (21.42,25.64,"At the center? A solid metal sphere, squeezed by crushing pressure."),
+            (26.26,31.86,"Six thousand three hundred seventy-one kilometers beneath your feet."),
+          ]
+          def stamp(t):
+            ms=round(t*1000)
+            h,ms=divmod(ms,3600000);m,ms=divmod(ms,60000);s,ms=divmod(ms,1000)
+            return f"{h:02}:{m:02}:{s:02},{ms:03}"
+          (p/"Earth-Center-Cinematic-Premium.srt").write_text(
+            "".join(f"{i}\n{stamp(a)} --> {stamp(b)}\n{txt}\n\n"
+                    for i,(a,b,txt) in enumerate(beats,1)),encoding="utf-8")
+          video=p/"Earth-Center-Cinematic-Premium.mp4"
+          digest=hashlib.sha256(video.read_bytes()).hexdigest()
+          (p/"SHA256SUMS.txt").write_text(f"{digest}  {video.name}\n")
+          report={
+            "status":"technical-verified",
+            "publicationApproved":False,
+            "humanArtisticAndVoiceReviewRequired":True,
+            "content":"Original cinematic educational hypothetical descent into the Earth",
+            "format":"1080x1920 / 30fps / 34s / H264 AAC",
+            "narration":"original locally-synthesized Kokoro am_michael English, neutral male",
+            "music":"original instrumental generated via Google Lyria 3 Clip",
+            "visuals":"two original 5-second AI cinematic clips plus four 3D images, animated camera moves",
+            "scienceSources":[
+              "https://pubs.usgs.gov/gip/dynamic/inside.html",
+              "https://nssdc.gsfc.nasa.gov/planetary/factsheet/earthfact.html",
+              "https://academic.oup.com/astrogeo/article/65/1/1.28/7591661"
+            ],
+            "fullDecodeVerified":True,
+            "sha256":digest,
+            "caveat":"Artistic visualization of Earth layers, not a physical simulation"
+          }
+          (p/"quality-report.json").write_text(json.dumps(report,indent=2)+"\n")
+          PY
+      - name: Publish SHA-verified direct MP4 without expiry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="earth-center-premium-${GITHUB_RUN_ID}"
+          root="build/studio-release"
+          gh release create "$tag" \
+            "$root/Earth-Center-Cinematic-Premium.mp4" \
+            "$root/Earth-Center-Cinematic-Cover.jpg" \
+            "$root/Earth-Center-Cinematic-Premium.srt" \
+            "$root/quality-report.json" \
+            "$root/SHA256SUMS.txt" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Journey to Earth's Center — Cinematic Science Short" \
+            --notes "Original 34-second 1080x1920 kinetic cinematic 2.5D Short, neutral American male Kokoro voice, original Lyria music, subtitles, full-decoding QC. Artistic illustration only, human editorial review pending. Not published to social platforms." \
+            --prerelease --latest=false
+          public="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/Earth-Center-Cinematic-Premium.mp4"
+          curl --fail --silent --show-error --location --retry 4 \
+            "$public" -o "$RUNNER_TEMP/public-verified.mp4"
+          expected="$(sha256sum "$root/Earth-Center-Cinematic-Premium.mp4" | cut -d' ' -f1)"
+          actual="$(sha256sum "$RUNNER_TEMP/public-verified.mp4" | cut -d' ' -f1)"
+          test "$expected" = "$actual"
+          {
+            echo "## Verified permanent MP4"
+            echo "$public"
+            echo
+            echo "SHA256 $actual"
+          } >> "$GITHUB_STEP_SUMMARY"
