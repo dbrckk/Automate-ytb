@@ -40,6 +40,13 @@ jobs:
               print("SOURCE_URL="+d["sourceUrl"],file=out)
               print("EXPECTED_BYTES="+str(d["expectedBytes"]),file=out)
           PY
+      - name: Install FFmpeg and FFprobe for full real media QA
+        run: |
+          set -euo pipefail
+          if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then
+            sudo timeout -k 10s 120s apt-get update -qq
+            sudo timeout -k 10s 180s apt-get install -y -qq --no-install-recommends ffmpeg
+          fi
       - name: Download exact exported film and independently decode every frame
         run: |
           set -euo pipefail
